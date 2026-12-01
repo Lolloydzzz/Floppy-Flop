@@ -576,7 +576,7 @@ function dangers(b) {
       if (ta < 1.4 && t.fire > 0) out.push({ ta, y: t.y, hr: t.h / 2 });
       continue;
     }
-    if (t.type === "bomb" || t.type === "drone" || t.type === "pendulum") {
+    if (t.type === "bomb" || t.type === "pendulum") {
       if (t.warn <= 0) out.push({ ta: 0, x: t.x, y: t.y, hr: (t.type === "bomb" ? 76 : t.r || 14) + 6 });
       continue;
     }
@@ -637,7 +637,7 @@ function useAbility() {
   if (id === "renxu") { ab.t = a.duration; mult = 2; toast("Double score!"); ring(fx.x, fx.y, "#ffd23f", 60); burst(fx.x, fx.y, "#ffd23f", 16, 4); }
   if (id === "emanski") { ab.t = a.duration; gapTarget = TRAP_SHRINK; toast("Big gap!"); ring(fx.x, fx.y, "#7ee8f5", 60); shake = 5; }
 }
-
+ 
 function spendCharge() {
   ab.charges--;
   if (ab.charges <= 0) startCd();
@@ -673,7 +673,7 @@ function tickAbility(sec) {
 // ---- Traps ----
 // missile: flies straight (warning first)      meteor: falls diagonally from the sky
 // saw: wavy spinning blade                      orb: bouncing energy ball
-// bomb: drops, blinks, explodes                 drone: homing   pendulum: swinging ball
+// bomb: drops, blinks, then explodes        pendulum: swinging spiked ball
 // laser: beam across the whole screen           wall: a row of missiles with one gap
 function spawnTrap(type, D, val, delay) {
   const out = [], add = o => { traps.push(o); out.push(o); return o; };
@@ -707,9 +707,6 @@ function spawnTrap(type, D, val, delay) {
     const x = clamp(f.x + -vx * frames + (Math.random() - 0.5) * 80, 120, W - 20);
     const w = Math.max(0.4, D.warn * 0.7) + delay;
     add({ ...base, warn: w, warnMax: w, x, sx: x, y: -30, vx, vy, ty, stage: "fall", fuse: 0.9, boom: 0.35, br: 0, r: 12 });
-  } else if (type === "drone") {
-    const w = 0.5 + delay;
-    add({ ...base, warn: w, warnMax: w, x: W + 30, y: randY(), vx: -2, vy: 0, r: 13, life: 4.5, max: 2.4 * D.spd });
   } else if (type === "pendulum") {
     const len = 110 + Math.random() * 130, w = D.warn + delay;
     add({ ...base, warn: w, warnMax: w, ax: W + 70, len, th: 0.95, om: 2 + Math.random(), ph: Math.random() * 6.28,
@@ -762,20 +759,6 @@ function updateTrap(t, sec) {
       t.br = 70 * (1 - Math.max(0, t.boom) / 0.35);
       if (t.boom <= 0) t.dead = true;
     }
-    return;
-  }
-  if (t.type === "drone") {                // homes in on you for a few seconds, then flies off
-    t.life -= sec;
-    const f = birds[0];
-    if (t.life > 0 && f) {
-      const dx = f.x - t.x, dy = f.y - t.y, d = Math.hypot(dx, dy) || 1;
-      t.vx += ((dx / d) * t.max - t.vx) * 0.03 * dt;
-      t.vy += ((dy / d) * t.max - t.vy) * 0.03 * dt;
-    } else {
-      t.vx += (-7 - t.vx) * 0.08 * dt;
-      t.vy *= 0.9;
-    }
-    t.x += t.vx * dt; t.y += t.vy * dt; t.ang += 0.5 * dt;
     return;
   }
   if (t.type === "pendulum") {
@@ -889,7 +872,6 @@ function shatterTrap(t, b) {
     orb:      ["#c58bff", "#5b2bb5", "#ffffff", "#a06bff"],
     laser:    ["#ff4040", "#ffffff", "#ffd23f", "#222831"],
     bomb:     ["#2a2f38", "#ff9a2f", "#ffd23f", "#ff3b3b"],
-    drone:    ["#2b2f3a", "#9aa3b2", "#ff4d4d", "#ffd23f"],
     pendulum: ["#6b7280", "#b8c0cc", "#ff4d4d", "#2a2f38"],
   };
   const cols = palettes[t.type] || ["#ffffff"];
@@ -922,6 +904,7 @@ const PATTERNS = [
       for (let i = 0; i < n; i++) later(i * 0.55, () => { const [t] = spawnTrap("missile", D, 1, 0); t.y = i % 2 ? PLAY_H - 120 : 120; });
       return 0.55 * n; } },
 
+
   // a shower of meteors, one every 0.4 seconds
   { name: "shower", minL: 3, w: 4, run(D) {
       const n = 5 + (D.L >= 10 ? 2 : 0);
@@ -939,7 +922,6 @@ const PATTERNS = [
       Object.assign(b, { base: PLAY_H * 0.7, amp, freq: 2.2, phase: Math.PI, y: PLAY_H * 0.7, vx: a.vx, warn: a.warn, warnMax: a.warn });
       return 1.6; } },
 
-  { name: "drone", minL: 5, w: 2, run(D) { spawnTrap("drone", D, 1, 0); return 2.2; } },
 
   // three missiles aimed around where you are right now
   { name: "barrage", minL: 5, w: 3, run(D) {
@@ -1529,24 +1511,6 @@ function drawTrap(t, aura) {
       ctx.fillStyle = "#ffd23f";
       ctx.beginPath(); ctx.arc(9, -16, 2.5 + Math.random() * 1.5, 0, 7); ctx.fill();
     }
-  } else if (t.type === "drone") {
-    ctx.shadowColor = "#ff3b3b"; ctx.shadowBlur = 14;
-    ctx.fillStyle = "#2b2f3a";
-    ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = "#ff4d4d";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.stroke();
-    ctx.fillStyle = "#ff3b3b";
-    ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
-    ctx.fillStyle = "#ffe0e0";
-    ctx.beginPath(); ctx.arc(-1.5, -1.5, 1.8, 0, 7); ctx.fill();
-    ctx.save();
-    ctx.rotate(t.ang);
-    ctx.strokeStyle = "#9aa3b2";
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(-9, -17); ctx.lineTo(9, -17); ctx.moveTo(-9, 17); ctx.lineTo(9, 17); ctx.stroke();
-    ctx.restore();
   } else if (t.type === "pendulum") {
     ctx.rotate(t.ang);
     ctx.fillStyle = "#6b7280";
